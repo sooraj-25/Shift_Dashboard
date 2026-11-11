@@ -285,6 +285,21 @@ section .stat.wave b{margin-top:44px}
 #sndb{width:28px;height:28px;padding:0;font-size:.85rem}
 #sndb.off{background:#6b2a2a}
 .snh{margin-top:12px;font-size:.95rem;color:#ffd9a0}
+/* v19: fixed header zones + right-side converter */
+header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;text-align:left}
+header .hello{justify-self:start;min-width:0}
+header .main{justify-self:center;text-align:center}
+header .ctrlbar{justify-self:end;justify-content:flex-end}
+@media(max-width:980px){header{grid-template-columns:1fr;justify-items:center;text-align:center}header .hello,header .ctrlbar{justify-self:center}header .ctrlbar{justify-content:center}}
+#tzm.on{justify-content:flex-end;align-items:flex-start;padding:84px 24px 0;background:#0007}
+#tzm .dp{margin-left:auto}
+@media(max-width:620px){#tzm.on{justify-content:center;padding:70px 12px 0}#tzm .dp{margin-left:0}}
+/* v21: holidays */
+.hol{display:flex;align-items:center;gap:14px;margin-bottom:14px;padding:14px 22px;border-radius:24px;background:linear-gradient(120deg,#0e7c66,#19a974 55%,#f5b942);color:#fff;font-size:1.15rem}
+.hol[hidden]{display:none}
+.hol small{font-size:.85rem;opacity:.92}
+#holB{width:34px;height:34px;padding:0;font-size:1rem}
+#holp{margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -297,13 +312,14 @@ section .stat.wave b{margin-top:44px}
     <div id="date"></div>
     <span class="badge">IST · India</span>
   </div>
-  <div class="ctrlbar"><div class="ctrl"><span class="cl">Alerts</span>
+  <div class="ctrlbar"><div class="ctrl"><span class="cl">Alerts</span><span class="cl" id="tabn">1 tab</span>
     <label class="sw" title="Alert Blocker"><input type="checkbox" id="blk"><span class="knob"></span><span class="sl">Blocker</span></label>
     <div class="vc"><button id="vm" class="alt" aria-label="Decrease volume">−</button><span id="vv">70%</span><button id="vp" class="alt" aria-label="Increase volume">+</button></div>
     <button id="sndb" class="alt" title="Alert sound">🔇</button>
     <button id="ntf" class="alt" title="Desktop alerts" aria-label="Desktop alerts">🔔</button></div>
   <button id="tzb" class="alt">IST ↔ PST</button></div>
 </header>
+<div id="hol" class="hol" hidden><span style="font-size:1.8rem">🌴</span><div><b>Enjoy your holiday!<span id="holn"></span></b><br><small>Alerts are paused today. Your reminders, to-do list and notes are still here.</small></div></div>
 <div class="cols">
 <section class="c1"><h2>Task overview</h2><div class="mt">
   <div class="m"><span class="ic" style="background:#fff">📋</span><div><b id="stP">0</b><p>Task pending</p></div></div>
@@ -370,8 +386,13 @@ section .stat.wave b{margin-top:44px}
 </main>
 
 </div>
-<p class="empty" style="text-align:center;margin:20px 0 40px">Shift Desk v18. If a button seems dead, hard-refresh with Ctrl+Shift+R.</p><div id="drw"><div class="dp">
-  <div class="dh"><h2>Schedule settings</h2><button id="dClose" class="alt">Close</button></div>
+<p class="empty" style="text-align:center;margin:20px 0 40px">Shift Desk v21. If a button seems dead, hard-refresh with Ctrl+Shift+R.</p><div id="drw"><div class="dp">
+  <div class="dh"><h2>Schedule settings</h2><div class="hb"><button id="holB" class="alt" title="Schedule holidays" aria-label="Schedule holidays">🌴</button><button id="dClose" class="alt">Close</button></div></div>
+  <div id="holp" hidden><h2>Holidays</h2>
+    <div class="row"><label class="days">From <input type="date" id="hF"></label><label class="days">To <input type="date" id="hT"></label></div>
+    <div class="row"><input type="text" id="hL" placeholder="Name (optional), e.g. Diwali"><button id="hAdd">Add holiday</button></div>
+    <ul id="hList"></ul>
+    <p class="empty" style="font-size:.8rem">A holiday covers the whole day (IST). No shift, break, reminder, to-do or booking alerts that day, and the shift starting that evening is skipped. A shift that started the night before still runs to its end.</p></div>
   <div id="ed" hidden>
     <h2 id="edT">Edit activity</h2>
     <div class="row"><input type="text" id="sL" placeholder="Name"><select id="sK"><option value="case">Case</option><option value="flex">Flex</option><option value="blocked">Blocked</option><option value="meal">Meal break</option><option value="rest">Rest break</option><option value="custom">Other</option></select></div>
@@ -411,6 +432,11 @@ const cp=o=>JSON.parse(JSON.stringify(o));
 let sched=load('sd2_sched',null)||cp(DEF),rem=load('sd2_rem',null)||cp(DREM),todos=load('sd_todo',[]),docs=load('sd_docs',[]);
 let fired=load('sd_fired',{}),vol=+load('sd_vol',.7),lastSec=0,lastWd=1;
 const saveAll=()=>{save('sd2_sched',sched);save('sd2_rem',rem);save('sd_todo',todos);save('sd_docs',docs)};
+let HOL=load('sd_hol',[]);const saveHol=()=>save('sd_hol',HOL);
+function isHol(d){return HOL.some(x=>x.from<=d&&d<=x.to)}
+function holOf(d){return HOL.find(x=>x.from<=d&&d<=x.to)}
+function addDays(d,k){return new Date(Date.parse(d+'T00:00:00Z')+k*864e5).toISOString().slice(0,10)}
+function shiftDate(o,sec){return addDays(istDay(),o-(sec<43200?1:0))}   // calendar date (IST) on which a shift instance STARTS
 const toSec=h=>{const[a,b]=h.split(':').map(Number);return a*3600+b*60};
 const hhmm=s=>String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s%3600/60)).padStart(2,'0');
 const f12=h=>{const[a,b]=h.split(':').map(Number);return (a%12||12)+':'+String(b).padStart(2,'0')+' '+(a<12?'AM':'PM')};
@@ -462,7 +488,8 @@ const KINDS={
  todo:{c:'#ff2e93',i:'✅',t:'To-do due now',cls:'todo'},
  book:{c:'#ff2e93',i:'📅',t:'New booking scheduled',cls:'book'},
  cab:{c:'#ffd400',i:'🚖',t:'Book your cab',cls:'cab'}};
-function desk(t,b){try{if('Notification' in window&&Notification.permission==='granted')new Notification(t,{body:b||''})}catch(e){}}
+let lastNote=null;
+function desk(t,b){try{if('Notification' in window&&Notification.permission==='granted'){const n=new Notification(t,{body:b||'',requireInteraction:true});n.onclick=()=>{try{window.focus()}catch(e){}try{n.close()}catch(e){}};lastNote=n}}catch(e){}}
 let blocked=!!load('sd_block',false);
 /* ---- cross-tab coordination: one tab claims each alert (Web Locks + shared localStorage), then BroadcastChannel shows it in every tab ---- */
 const seen=new Set(),TAB=Math.random().toString(36).slice(2,8);
@@ -478,7 +505,17 @@ function hb(){if(!audioOK())return;const H=load('sd_snd',{}),n=Date.now();Object
 function iPlay(){if(!audioOK())return false;const o=alive().filter(([k])=>k!==TAB);if(!o.length)return true;
   const all=[[TAB,{v:!document.hidden}],...o],vis=all.filter(([k,x])=>x.v),pool=vis.length?vis:all;pool.sort((x,y)=>x[0]<y[0]?-1:1);return pool[0][0]===TAB}
 const anyAudio=()=>audioOK()||alive().some(([k])=>k!==TAB);
-function startTone(){clearInterval(loop);loop=null;if(!cur||!iPlay())return;const p=TONES[cur.kind]||TONES.custom;try{p()}catch(e){}loop=setInterval(()=>{try{p()}catch(e){}},3000)}
+const VER='v19';let actAid=null;
+function syncActive(){const a=load('sd_active',null),fresh=a&&Date.now()-a.at<600000;
+  if(fresh){if(!seen.has(a.aid))show(a.kind,a.msg,a.id,a.force,true,a.aid);actAid=a.aid}
+  else if(!a&&actAid){if(cur&&cur.aid===actAid)closePop(false);actAid=null}}
+function tabBeat(){const H=load('sd_tabs',{}),n=Date.now();Object.keys(H).forEach(k=>{if(!H[k]||n-H[k].t>9000)delete H[k]});H[TAB]={t:n,ver:VER};save('sd_tabs',H);
+  const v=Object.values(H),same=v.filter(x=>x.ver===VER).length,el=document.getElementById('tabn');
+  if(el){el.textContent=same+(same===1?' tab':' tabs')+(v.length>same?' ⚠':'');el.title=v.length>same?'Another open tab runs an older version. Close it and reopen the site.':'Dashboard tabs open in this browser and linked together. If you have more tabs open than this, reload them.'}}
+const baseTitle=document.title;let toneP=null,lastTone=0;
+function startTone(){loop=null;toneP=null;if(!cur||!iPlay())return;toneP=TONES[cur.kind]||TONES.custom;lastTone=Date.now();loop=1;try{toneP()}catch(e){}}
+function toneTick(){if(toneP&&cur&&Date.now()-lastTone>=3000){lastTone=Date.now();try{toneP()}catch(e){}}}
+function flashTick(){document.title=(cur&&(document.hidden||!document.hasFocus())&&Math.floor(Date.now()/1000)%2)?'🔔 '+(KINDS[cur.kind]||KINDS.custom).t:baseTitle}
 function unfire(pre){const F=load('sd_fired',{});Object.keys(F).forEach(k=>{if(k.startsWith(pre))delete F[k]});save('sd_fired',F)}
 function dropAlert(aid){queue=queue.filter(q=>q.aid!==aid);if(cur&&cur.aid===aid)closePop(false)}
 if(bc)bc.onmessage=e=>{const m=e.data||{};if(m.t==='alert')show(m.kind,m.msg,m.id,m.force,true,m.aid);else if(m.t==='dismiss')dropAlert(m.aid)};
@@ -510,10 +547,10 @@ function display(it){const{kind,msg,id}=it;const k=KINDS[kind]||KINDS.custom;cur
 }
 function closePop(sync){const c=cur;
   if(sync&&c&&c.aid){try{bc&&bc.postMessage({t:'dismiss',aid:c.aid})}catch(e){}const a=load('sd_active',null);if(a&&a.aid===c.aid){try{localStorage.removeItem('sd_active')}catch(e){}}}
-  clearInterval(loop);loop=null;$('ov').className='';cur=null;if(queue.length){const n=queue.shift();setTimeout(()=>display(n),250)}}
+  clearInterval(loop);loop=null;toneP=null;document.title=baseTitle;if(lastNote){try{lastNote.close()}catch(e){}lastNote=null}$('ov').className='';cur=null;if(queue.length){const n=queue.shift();setTimeout(()=>display(n),250)}}
 $('ok').onclick=()=>{if(cur&&cur.id){const t=todos.find(x=>x.id===cur.id);if(t){t.done=true;saveAll();renderTodo()}}closePop(true)};
 $('dm').onclick=()=>closePop(true);
-$('sz').onclick=()=>{const d=cur;closePop(true);if(d)setTimeout(()=>announce(d.kind,d.msg,d.id,d.force),300000)};
+$('sz').onclick=()=>{const d=cur;closePop(true);if(d)setTimeout(()=>{if(!isHol(istDay()))announce(d.kind,d.msg,d.id,d.force)},300000)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closePop(true)});
 
 /* ---------- schedule (weekday-aware, overnight-safe) ---------- */
@@ -529,11 +566,11 @@ function occ(wd){const out=[];
       const mapped=['avail1','avail','sbreak','backlog'].includes(kind);
       const m={avail1:'Set your Omni status to Available',avail:'Set your Omni status to Available',sbreak:'Take a short break',backlog:'Work through your backlog'}[kind]||('Set Omni to '+s.label);
       ev=[{x:'a',t:s.start,kind,label:mapped?KINDS[kind].t:s.label,msg:m+' ('+rng(s)+').'}]}
-    ev.forEach(e=>{const sec=toSec(e.t);for(let o=-1;o<=7;o++)if((s.days||WK).includes(shiftWd(wd,o,sec)))out.push({abs:o*86400+sec,sec,off:o,id:s.id+e.x,kind:e.kind,label:e.label,msg:e.msg,br:isBr(s),x:e.x})})});
+    ev.forEach(e=>{const sec=toSec(e.t);for(let o=-1;o<=7;o++)if((s.days||WK).includes(shiftWd(wd,o,sec))&&!isHol(shiftDate(o,sec)))out.push({abs:o*86400+sec,sec,off:o,id:s.id+e.x,kind:e.kind,label:e.label,msg:e.msg,br:isBr(s),x:e.x})})});
   return out.filter(e=>!((e.br&&e.x==='b'&&out.some(f=>!f.br&&f.abs===e.abs))||(!e.br&&out.some(f=>f.br&&f.x==='a'&&f.abs===e.abs)))).sort((a,b)=>a.abs-b.abs)}
 function active(wd,now){const r=[];
   sched.forEach(s=>{if(s.on===false)return;const a=toSec(s.start);let b=toSec(s.end);if(b<=a)b+=86400;
-    for(let o=-1;o<=0;o++)if((s.days||WK).includes(shiftWd(wd,o,a))&&now>=o*86400+a&&now<o*86400+b)r.push(s)});return r}
+    for(let o=-1;o<=0;o++)if((s.days||WK).includes(shiftWd(wd,o,a))&&!isHol(shiftDate(o,a))&&now>=o*86400+a&&now<o*86400+b)r.push(s)});return r}
 function renderSched(sec=lastSec,wd=lastWd){
   const order=s=>(toSec(s.start)-72000+86400)%86400;
   const act=new Set(active(wd,sec).map(s=>s.id));
@@ -603,12 +640,12 @@ $('dAdd').onclick=()=>{const h=$('dH').value.trim();if(!h){toast('Enter a headin
   docs.unshift({id:Date.now(),h,u:$('dU').value.trim(),n:$('dN').value.trim()});save('sd_docs',docs);
   $('dH').value=$('dU').value=$('dN').value='';renderDocs();toast('Saved to your library')};
 $('dQ').oninput=renderDocs;
-$('exp').onclick=()=>{try{const b=new Blob([JSON.stringify({sched,todos,docs,rem,notes},null,2)],{type:'application/json'});
+$('exp').onclick=()=>{try{const b=new Blob([JSON.stringify({sched,todos,docs,rem,notes,hol:HOL},null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='shift-desk-backup.json';document.body.appendChild(a);a.click();a.remove();toast('Backup downloaded');setTimeout(()=>URL.revokeObjectURL(a.href),1000)}catch(e){toast('Download is blocked in this view. Open the site in a normal browser tab.',1)}};
 $('imp').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result);if(Array.isArray(d.sched))sched=d.sched;if(Array.isArray(d.todos))todos=d.todos;if(Array.isArray(d.docs))docs=d.docs;if(Array.isArray(d.rem))rem=d.rem;if(Array.isArray(d.notes)){notes=d.notes;saveN()}
-    saveAll();renderSched();renderTodo();renderDocs();renderRem();renderNotes();toast('Backup imported')}catch(x){toast('That file is not a valid backup.',1)}};r.readAsText(f)};
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(Array.isArray(d.sched))sched=d.sched;if(Array.isArray(d.todos))todos=d.todos;if(Array.isArray(d.docs))docs=d.docs;if(Array.isArray(d.rem))rem=d.rem;if(Array.isArray(d.notes)){notes=d.notes;saveN()}if(Array.isArray(d.hol)){HOL=d.hol;saveHol()}
+    saveAll();renderSched();renderTodo();renderDocs();renderRem();renderNotes();renderHol();toast('Backup imported')}catch(x){toast('That file is not a valid backup.',1)}};r.readAsText(f)};
 
 /* ---------- controls ---------- */
 $('ntf').onclick=()=>{if(!('Notification' in window)){toast('This browser view has no desktop notifications. Open the site in Chrome or Edge.',1);return}
@@ -626,7 +663,7 @@ const ord=s=>(toSec(s.start)-72000+86400)%86400;
 function fin(s,now,wd){const sb=sched.filter(x=>!isBr(x)&&x.on!==false).sort((a,b)=>ord(a)-ord(b));if(!sb.length)return false;
   const st=toSec(sb[0].start),cs=now>=st?st:st-86400,a=toSec(s.start);let b=toSec(s.end);if(b<=a)b+=86400;
   let tot=toSec(sb[sb.length-1].end)-st;if(tot<=0)tot+=86400;if(now>=cs+tot+14400)return false;
-  for(let o=-1;o<=0;o++)if((s.days||WK).includes(shiftWd(wd,o,a))&&o*86400+a>=cs&&o*86400+b<=now)return true;return false}
+  for(let o=-1;o<=0;o++)if((s.days||WK).includes(shiftWd(wd,o,a))&&!isHol(shiftDate(o,a))&&o*86400+a>=cs&&o*86400+b<=now)return true;return false}
 const WST=[[0,[165,222,255]],[20,[127,208,255]],[50,[36,71,214]],[80,[38,98,205]],[90,[31,184,106]],[100,[34,197,94]]];
 function wcol(p){let i=1;while(i<WST.length-1&&p>WST[i][0])i++;const[a,A]=WST[i-1],[b,B]=WST[i],t=Math.max(0,Math.min(1,(p-a)/(b-a)));return 'rgb('+A.map((v,k)=>Math.round(v+(B[k]-v)*t)).join(',')+')'}
 let lastF=0,lastP=-1;function setWater(p){if(Math.abs(p-lastP)<.05)return;lastP=p;const w=$('water');w.style.opacity=p>0?1:0;w.style.height=p+'%';w.style.setProperty('--wc',wcol(p));$('stS').textContent=Math.floor(p)}
@@ -664,17 +701,18 @@ $('dClose').onclick=()=>{drw.className=''};
 drw.onclick=e=>{if(e.target===drw)drw.className=''};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')drw.className=''});
 function tick(){
-  const n=clocks();lastSec=n.sec;lastWd=n.wd;
+  const n=clocks();lastSec=n.sec;lastWd=n.wd;flashTick();toneTick();
   const oc=occ(n.wd);
   const base=(lastDay===n.day&&lastChk!==null)?Math.max(lastChk,n.sec-600):n.sec-1;lastChk=n.sec;lastDay=n.day;
   const due=s=>s>base&&s<=n.sec;
   oc.filter(e=>e.off===0&&due(e.sec)).forEach(e=>fireOnce('s'+e.id,a=>announce(e.kind,e.msg,undefined,false,a)));
-  rem.forEach(r=>{if(r.on&&r.time&&remDue(r,n)&&due(toSec(r.time)))fireOnce('r'+r.id,a=>announce(r.kind||'custom',r.title,undefined,false,a))});
+  rem.forEach(r=>{if(!isHol(n.day)&&r.on&&r.time&&remDue(r,n)&&due(toSec(r.time)))fireOnce('r'+r.id,a=>announce(r.kind||'custom',r.title,undefined,false,a))});
   if(n.sec%30===0)pruneRem();
   {const nh=nHour();if(nh!==lastNH){lastNH=nh;pinN=null;if(nEd===null)renderNotes()}}
-  todos.forEach(t=>{if(t.time&&!t.done&&(t.date||n.day)===n.day&&due(toSec(t.time)))fireOnce('t'+t.id,a=>announce('todo',t.text+(t.desc?' — '+t.desc:''),t.id,false,a))});
+  todos.forEach(t=>{if(!isHol(n.day)&&t.time&&!t.done&&(t.date||n.day)===n.day&&due(toSec(t.time)))fireOnce('t'+t.id,a=>announce('todo',t.text+(t.desc?' — '+t.desc:''),t.id,false,a))});
   const a=active(n.wd,n.sec),blk=a.find(s=>!isBr(s)),brk=a.find(isBr);
-  $('now').textContent=(n.wd===6||n.wd===0)&&!blk?'Weekend: no shift scheduled':(blk?'Now: '+blk.label+' until '+f12(blk.end):'Now: no shift block')+(brk?'  ·  On '+brk.label+' until '+f12(brk.end):'');
+  {const hh=holOf(n.day),sh=!!hh&&!blk;$('hol').hidden=!sh;if(sh)$('holn').textContent=hh.label?' · '+hh.label:''}
+  $('now').textContent=isHol(n.day)&&!blk?'Holiday: no shift scheduled':(n.wd===6||n.wd===0)&&!blk?'Weekend: no shift scheduled':(blk?'Now: '+blk.label+' until '+f12(blk.end):'Now: no shift block')+(brk?'  ·  On '+brk.label+' until '+f12(brk.end):'');
   {const mn=Math.floor(n.sec/60);if(mn!==lastMin||!$('sList').children.length){lastMin=mn;renderSched(n.sec,n.wd)}}
   const hr=+n.hm.slice(0,2);$('hi').textContent=hr>=5&&hr<12?'Good morning':hr>=12&&hr<17?'Good afternoon':hr>=17&&hr<21?'Good evening':'Good night';
   $('stP').textContent=todos.filter(t=>!t.done).length;$('stD').textContent=todos.filter(t=>t.done).length;$('stT').textContent=todos.length;
@@ -810,7 +848,7 @@ async function gFetch(){const kk=!GC.tok&&!!GC.key;if(!GC.tok&&!kk)return;
     const j=await r.json(),dt=o=>o.dateTime?new Date(o.dateTime):new Date(o.date+'T00:00:00+05:30');
     GC.ev=(j.items||[]).filter(e=>e.status!=='cancelled'&&e.start).map(e=>({id:e.id,name:/^\(?\s*no title\s*\)?$/i.test(e.summary||'')?'':(e.summary||''),s:dt(e.start),e:dt(e.end||e.start),all:!e.start.dateTime,loc:e.location||'',
       desc:(e.description||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,90),who:(e.attendees||[]).filter(a=>!a.self).map(a=>a.displayName||a.email).slice(0,2).join(', '),link:e.hangoutLink||''})).filter(e=>Math.round((e.e-e.s)/60000)===15).sort((a,b)=>a.s-b.s);
-    const ids=new Set(GC.ev.map(e=>e.id));if(GC.known)GC.ev.filter(e=>!GC.known.has(e.id)).forEach(e=>fireOnce('b'+e.id,a=>announce('book','Customer Booking · IST '+istT(e.s)+' · '+istD(e.s),undefined,false,a)));GC.known=ids;
+    const ids=new Set(GC.ev.map(e=>e.id));if(GC.known&&!isHol(istDay()))GC.ev.filter(e=>!GC.known.has(e.id)).forEach(e=>fireOnce('b'+e.id,a=>announce('book','Customer Booking · IST '+istT(e.s)+' · '+istD(e.s),undefined,false,a)));GC.known=ids;
     bk('ok')}catch(e){bk('err',(e instanceof TypeError||/failed to fetch|networkerror|load failed/i.test(e.message||''))?'Could not reach Google Calendar. This view may block outside connections, the key may be restricted to another website, or you are offline. Open your GitHub Pages site in a normal browser tab.':(e.message||'Could not reach Google Calendar.'))}}
 $('bkSet').onclick=()=>bk('setup');
 setInterval(()=>{if(GC.key&&!GC.tok){gFetch();return}if(!GC.tok)return;if(Date.now()<GC.exp)gFetch();else if(GC.tc)GC.tc.requestAccessToken({prompt:''})},90000);
@@ -821,6 +859,9 @@ function upd(){const ok=audioOK();sb.textContent=ok?'🔊':'🔇';sb.title=ok?'A
 function unlock(){try{ctx();ac.onstatechange=upd;if(ac.state!=='running'){const r=ac.resume();if(r&&r.then)r.then(upd).catch(()=>{})}upd()}catch(e){}}
 ['pointerdown','keydown','touchstart','click'].forEach(ev=>document.addEventListener(ev,unlock,{capture:true,passive:true}));
 sb.onclick=()=>{unlock();if(audioOK()){beep(660,0,.15,'sine',.25);toast('Alert sound is on')}else toast('Chrome is still blocking sound. Click once anywhere on the page.',1)};
+setInterval(syncActive,2000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncActive()});window.addEventListener('focus',syncActive);
+setInterval(tabBeat,3000);tabBeat();window.addEventListener('pagehide',()=>{const H=load('sd_tabs',{});delete H[TAB];save('sd_tabs',H)});
+if(window.isSecureContext&&location.protocol!=='file:'&&navigator.locks&&navigator.locks.request)navigator.locks.request('sd-alive-'+TAB,()=>new Promise(()=>{})).catch(()=>{}); // a held lock stops Chrome from freezing this tab in the background
 setInterval(hb,3000);window.addEventListener('pagehide',()=>{const H=load('sd_snd',{});delete H[TAB];save('sd_snd',H)});
 document.addEventListener('visibilitychange',()=>{if(audioOK())hb()});
 window.addEventListener('storage',e=>{
@@ -830,10 +871,24 @@ window.addEventListener('storage',e=>{
   else if(e.key==='sd_docs'){docs=load('sd_docs',docs);renderDocs()}
   else if(e.key==='sd_notes'){notes=load('sd_notes',notes);renderNotes()}
   else if(e.key==='sd_active'){if(e.newValue){try{const a=JSON.parse(e.newValue);show(a.kind,a.msg,a.id,a.force,true,a.aid)}catch(x){}}else if(e.oldValue){try{dropAlert(JSON.parse(e.oldValue).aid)}catch(x){}}}
+  else if(e.key==='sd_hol'){HOL=load('sd_hol',[]);renderHol();renderSched();tick()}
   else if(e.key==='sd_vol'){vol=+load('sd_vol',.7);$('vv').textContent=Math.round(vol*100)+'%'}
   else if(e.key==='sd_block'){blocked=!!load('sd_block',false);$('blk').checked=blocked;if(blocked){queue=[];if(cur)closePop()}}});
-pruneRem();renderSched(0,1);renderTodo();renderRem();renderDocs();renderNotes();upd();if(!audioOK())toast('Click anywhere once to enable alert sound');
-const loopTick=()=>{try{tick()}finally{setTimeout(loopTick,1005-(Date.now()%1000))}};loopTick();
+const dshow=d=>new Date(d+'T00:00:00+05:30').toLocaleDateString('en-GB',{timeZone:TZ,day:'2-digit',month:'short',year:'numeric'});
+function renderHol(){const t=istDay(),keep=HOL.filter(x=>x.to>=t);if(keep.length!==HOL.length){HOL=keep;saveHol()}
+  const u=$('hList');u.innerHTML=HOL.length?'':'<div class="empty">No holidays scheduled.</div>';
+  HOL.slice().sort((a,b)=>a.from<b.from?-1:1).forEach(x=>{const li=document.createElement('li');li.className='k-custom';
+    const g=document.createElement('span');g.className='grow';g.textContent=(x.label||'Holiday')+' · '+(x.from===x.to?dshow(x.from):dshow(x.from)+' – '+dshow(x.to))+(x.from<=t&&t<=x.to?' (today)':'');
+    const b=document.createElement('button');b.className='alt';b.textContent='Delete';b.onclick=()=>{HOL=HOL.filter(y=>y.id!==x.id);saveHol();renderHol();renderSched();tick();toast('Holiday removed')};
+    li.append(g,b);u.appendChild(li)})}
+$('holB').onclick=()=>{const p=$('holp');p.hidden=!p.hidden;if(!p.hidden){const t=istDay();if(!$('hF').value)$('hF').value=t;if(!$('hT').value)$('hT').value=t;renderHol()}};
+$('hAdd').onclick=()=>{const f=$('hF').value,t=$('hT').value;if(!f||!t){toast('Pick the first and last day',1);return}if(t<f){toast('The last day cannot be before the first day',1);return}
+  HOL.push({id:Date.now(),from:f,to:t,label:$('hL').value.trim()});$('hL').value='';saveHol();renderHol();renderSched();tick();toast('Holiday scheduled')};
+pruneRem();renderSched(0,1);renderTodo();renderRem();renderDocs();renderNotes();renderHol();upd();if(!audioOK())toast('Click anywhere once to enable alert sound');
+let wkOK=false;
+try{const src='const go=()=>{postMessage(1);setTimeout(go,1005-(Date.now()%1000))};go()';const wk=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+  wk.onmessage=()=>{wkOK=true;try{tick()}catch(e){}};wk.onerror=()=>{wkOK=false}}catch(e){}
+const loopTick=()=>{try{if(!wkOK)tick()}finally{setTimeout(loopTick,1005-(Date.now()%1000))}};loopTick();
 {const act=load('sd_active',null);if(act&&Date.now()-act.at<600000)show(act.kind,act.msg,act.id,act.force,true,act.aid)}
 </script>
 </body>
