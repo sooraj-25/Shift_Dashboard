@@ -1,4 +1,4 @@
 {
-  "version": "v31",
-  "notes": "Configured shared Google OAuth Client ID + separated non-sensitive Drive scopes for warning-free external sign-in"
+  "version": "v32",
+  "notes": "Added Google Search Console site verification meta tag, public app description, and visible Privacy Policy links"
 }
