@@ -1,0 +1,4 @@
+{
+  "version": "v31",
+  "notes": "Configured shared Google OAuth Client ID + separated non-sensitive Drive scopes for warning-free external sign-in"
+}
